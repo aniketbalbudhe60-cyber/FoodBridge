@@ -1,11 +1,10 @@
 package com.foodbridge.model;
 
 public enum FoodCategory {
-    COOKED_MEALS,
-    DAIRY,
-    PRODUCE,
+    COOKED_FOOD,
+    RAW_FOOD,
+    FRUITS,
+    VEGETABLES,
     BAKERY,
-    BEVERAGES,
-    GRAINS,
-    PACKAGED
+    PACKAGED_FOOD
 }

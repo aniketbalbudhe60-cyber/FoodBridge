@@ -2,9 +2,12 @@ package com.foodbridge.model;
 
 public enum DonationStatus {
     AVAILABLE,
-    CLAIMED,
-    DISPATCHED,
+    REQUESTED,
+    ACCEPTED,
+    ASSIGNED,
     PICKED_UP,
     DELIVERED,
-    EXPIRED
+    COMPLETED,
+    EXPIRED,
+    REJECTED
 }

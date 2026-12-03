@@ -42,8 +42,23 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login", "/api/auth/register", "/actuator/health", "/ws/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/donations/**", "/api/impact/**", "/api/users/ngos", "/api/users/volunteers").permitAll()
+                        .requestMatchers(
+                                "/api/auth/register",
+                                "/api/auth/login",
+                                "/api/auth/verify-email",
+                                "/api/auth/forgot-password",
+                                "/api/auth/reset-password",
+                                "/actuator/health",
+                                "/ws/**"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/donations",
+                                "/api/donations/{id}",
+                                "/api/analytics/**",
+                                "/api/distributions",
+                                "/api/users/ngos",
+                                "/api/users/volunteers"
+                        ).permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);

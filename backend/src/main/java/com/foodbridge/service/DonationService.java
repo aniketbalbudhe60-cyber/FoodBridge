@@ -1,198 +1,172 @@
 package com.foodbridge.service;
 
-import com.foodbridge.dto.DonationDtos.CreateDonationRequest;
-import com.foodbridge.dto.DonationDtos.SmartMatchResponse;
-import com.foodbridge.dto.DonationDtos.SpoilageAssessmentDto;
+import com.foodbridge.dto.PlatformDtos.DonationPayload;
+import com.foodbridge.dto.PlatformDtos.SmartMatchResponse;
+import com.foodbridge.exception.BadRequestException;
+import com.foodbridge.exception.ForbiddenException;
+import com.foodbridge.exception.ResourceNotFoundException;
 import com.foodbridge.model.DonationStatus;
+import com.foodbridge.model.FoodCategory;
 import com.foodbridge.model.FoodDonation;
 import com.foodbridge.model.Role;
+import com.foodbridge.model.SafetyReport;
 import com.foodbridge.model.User;
 import com.foodbridge.repository.FoodDonationRepository;
-import com.foodbridge.repository.UserRepository;
+import com.foodbridge.repository.SafetyReportRepository;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
 public class DonationService {
 
     private final FoodDonationRepository donationRepository;
-    private final UserRepository userRepository;
-    private final AiClientService aiClientService;
+    private final SafetyReportRepository reportRepository;
+    private final FoodSafetyService foodSafetyService;
+    private final SmartMatchingService smartMatchingService;
     private final NotificationService notificationService;
     private final SimpMessagingTemplate messagingTemplate;
 
     public DonationService(
             FoodDonationRepository donationRepository,
-            UserRepository userRepository,
-            AiClientService aiClientService,
+            SafetyReportRepository reportRepository,
+            FoodSafetyService foodSafetyService,
+            SmartMatchingService smartMatchingService,
             NotificationService notificationService,
             SimpMessagingTemplate messagingTemplate) {
         this.donationRepository = donationRepository;
-        this.userRepository = userRepository;
-        this.aiClientService = aiClientService;
+        this.reportRepository = reportRepository;
+        this.foodSafetyService = foodSafetyService;
+        this.smartMatchingService = smartMatchingService;
         this.notificationService = notificationService;
         this.messagingTemplate = messagingTemplate;
     }
 
-    public FoodDonation createDonation(CreateDonationRequest req, User donor) {
-        SpoilageAssessmentDto assessment = aiClientService.assessSpoilageRisk(
-                req.category(),
-                req.storageCondition(),
-                req.hoursUntilExpiry(),
-                req.quantityKg(),
-                req.preparedHoursAgo()
-        );
+    public FoodDonation createDonation(DonationPayload req, User donor) {
+        foodSafetyService.validateDonationSafety(req);
 
-        FoodDonation donation = new FoodDonation();
-        donation.setDonorId(donor.getId());
-        donation.setDonorName(donor.getOrganizationName() != null && !donor.getOrganizationName().isBlank()
+        FoodDonation d = new FoodDonation();
+        d.setDonorId(donor.getId());
+        d.setDonorName(donor.getOrganizationName() != null && !donor.getOrganizationName().isBlank()
                 ? donor.getOrganizationName()
                 : donor.getName());
-        donation.setTitle(req.title().trim());
-        donation.setDescription(req.description());
-        donation.setCategory(req.category());
-        donation.setStorageCondition(req.storageCondition());
-        donation.setQuantityKg(req.quantityKg());
-        donation.setServingsEstimate(assessment.mealsEquivalent());
-        donation.setDietaryTags(req.dietaryTags() != null ? req.dietaryTags() : List.of());
-        donation.setPickupAddress(req.pickupAddress());
-        donation.setLatitude(req.latitude() != 0 ? req.latitude() : donor.getLatitude());
-        donation.setLongitude(req.longitude() != 0 ? req.longitude() : donor.getLongitude());
-        donation.setImageUrl(req.imageUrl());
-        donation.setExpiresAt(Instant.now().plus(Math.max(30L, Math.round(req.hoursUntilExpiry() * 60)), ChronoUnit.MINUTES));
-        donation.setUrgencyScore(assessment.urgencyScore());
-        donation.setRiskLevel(assessment.riskLevel());
-        donation.setPriorityAction(assessment.priorityAction());
-        donation.setCo2SavedKg(assessment.co2SavedKg());
-        donation.setStatus(DonationStatus.AVAILABLE);
+        applyPayload(d, req);
+        d.setStatus(DonationStatus.AVAILABLE);
 
-        FoodDonation saved = donationRepository.save(donation);
+        FoodDonation saved = donationRepository.save(d);
         messagingTemplate.convertAndSend("/topic/donations", saved);
-
-        String severity = ("CRITICAL".equals(saved.getRiskLevel()) || "HIGH".equals(saved.getRiskLevel())) ? "HIGH" : "INFO";
         notificationService.publish(
                 "NGO",
                 null,
                 "NEW_DONATION",
-                saved.getRiskLevel() + " Urgency Food Surplus: " + saved.getTitle(),
-                saved.getDonorName() + " posted " + saved.getQuantityKg() + " kg (" + saved.getServingsEstimate() + " meals). " + saved.getPriorityAction(),
+                saved.getRiskLevel() + " Priority Food: " + saved.getFoodTitle(),
+                saved.getDonorName() + " posted " + saved.getQuantity() + " " + saved.getUnit() + " at " + saved.getPickupAddress(),
                 saved.getId(),
-                severity
+                "CRITICAL".equals(saved.getRiskLevel()) ? "HIGH" : "INFO"
         );
-
         return saved;
     }
 
-    public List<FoodDonation> listDonations(DonationStatus status) {
-        if (status != null) {
-            return donationRepository.findByStatusOrderByUrgencyScoreDesc(status);
+    public FoodDonation updateDonation(String id, DonationPayload req, User actor) {
+        FoodDonation existing = getDonation(id);
+        if (!existing.getDonorId().equals(actor.getId()) && actor.getRole() != Role.ADMIN) {
+            throw new ForbiddenException("You can only edit your own donations");
         }
-        return donationRepository.findAllByOrderByUrgencyScoreDesc();
+        if (existing.getStatus() != DonationStatus.AVAILABLE && existing.getStatus() != DonationStatus.REQUESTED) {
+            throw new BadRequestException("Cannot edit a donation after it has been accepted");
+        }
+        foodSafetyService.validateDonationSafety(req);
+        applyPayload(existing, req);
+        existing.setUpdatedAt(Instant.now());
+        return donationRepository.save(existing);
+    }
+
+    public void deleteDonation(String id, User actor) {
+        FoodDonation existing = getDonation(id);
+        if (!existing.getDonorId().equals(actor.getId()) && actor.getRole() != Role.ADMIN) {
+            throw new ForbiddenException("You can only delete your own donations");
+        }
+        if (existing.getStatus() != DonationStatus.AVAILABLE && existing.getStatus() != DonationStatus.EXPIRED) {
+            throw new BadRequestException("Only AVAILABLE or EXPIRED donations can be deleted");
+        }
+        donationRepository.delete(existing);
+    }
+
+    public List<FoodDonation> listDonations(DonationStatus status, FoodCategory category) {
+        List<FoodDonation> base = status != null
+                ? donationRepository.findByStatusOrderByExpiryDateTimeAsc(status)
+                : donationRepository.findAllByOrderByExpiryDateTimeAsc();
+        if (category != null) {
+            return base.stream().filter(d -> d.getFoodCategory() == category).toList();
+        }
+        return base;
+    }
+
+    public List<FoodDonation> listMyDonations(User donor) {
+        return donationRepository.findByDonorIdOrderByCreatedAtDesc(donor.getId());
     }
 
     public FoodDonation getDonation(String id) {
         return donationRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Donation not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Donation not found: " + id));
     }
 
-    public SmartMatchResponse getMatchesForDonation(String donationId) {
-        FoodDonation donation = getDonation(donationId);
-        List<User> ngos = userRepository.findByRole(Role.NGO);
-        List<User> volunteers = userRepository.findByRoleAndAvailableTrue(Role.VOLUNTEER);
-        return aiClientService.computeSmartMatches(donation, ngos, volunteers);
+    public SmartMatchResponse getSmartMatches(String donationId) {
+        return smartMatchingService.computeMatches(getDonation(donationId));
     }
 
-    public FoodDonation claimDonation(String donationId, User ngo) {
+    public SafetyReport reportUnsafeFood(String donationId, String reason, User reporter) {
         FoodDonation donation = getDonation(donationId);
-        if (donation.getStatus() != DonationStatus.AVAILABLE) {
-            throw new IllegalStateException("Donation is already " + donation.getStatus());
-        }
-        String ngoDisplay = ngo.getOrganizationName() != null && !ngo.getOrganizationName().isBlank()
-                ? ngo.getOrganizationName()
-                : ngo.getName();
-
-        donation.setStatus(DonationStatus.CLAIMED);
-        donation.setClaimedByNgoId(ngo.getId());
-        donation.setClaimedByNgoName(ngoDisplay);
+        donation.setUnsafeReported(true);
         donation.setUpdatedAt(Instant.now());
+        donationRepository.save(donation);
 
-        ngo.setCurrentLoadKg(ngo.getCurrentLoadKg() + donation.getQuantityKg());
-        userRepository.save(ngo);
-
-        FoodDonation saved = donationRepository.save(donation);
-        messagingTemplate.convertAndSend("/topic/donations", saved);
+        SafetyReport report = new SafetyReport();
+        report.setReporterId(reporter.getId());
+        report.setReporterName(reporter.getName());
+        report.setTargetType("DONATION");
+        report.setTargetId(donation.getId());
+        report.setTargetTitle(donation.getFoodTitle());
+        report.setReason(reason);
+        SafetyReport saved = reportRepository.save(report);
 
         notificationService.publish(
-                "VOLUNTEER",
+                "ADMIN",
                 null,
-                "PICKUP_NEEDED",
-                "Pickup Ready: " + saved.getTitle(),
-                ngoDisplay + " claimed " + saved.getQuantityKg() + " kg from " + saved.getDonorName() + ". Volunteer courier needed.",
-                saved.getId(),
+                "UNSAFE_FOOD_REPORT",
+                "Unsafe Food Reported: " + donation.getFoodTitle(),
+                reporter.getName() + " reported: " + reason,
+                donation.getId(),
                 "HIGH"
         );
         return saved;
     }
 
-    public FoodDonation dispatchVolunteer(String donationId, String volunteerId, User actor) {
-        FoodDonation donation = getDonation(donationId);
-        User volunteer = volunteerId != null && !volunteerId.isBlank()
-                ? userRepository.findById(volunteerId).orElseThrow(() -> new IllegalArgumentException("Volunteer not found"))
-                : actor;
+    private void applyPayload(FoodDonation d, DonationPayload req) {
+        d.setFoodTitle(req.foodTitle().trim());
+        d.setFoodCategory(req.foodCategory());
+        d.setFoodDescription(req.foodDescription());
+        d.setQuantity(req.quantity());
+        d.setUnit(req.unit());
+        d.setEstimatedKg(foodSafetyService.estimateWeightKg(req.quantity(), req.unit()));
+        d.setPreparationDateTime(req.preparationDateTime());
+        d.setExpiryDateTime(req.expiryDateTime());
+        d.setStorageConditions(req.storageConditions());
+        d.setDietaryType(req.dietaryType());
+        d.setImageUrl(req.imageUrl());
+        d.setPickupAddress(req.pickupAddress());
+        d.setLatitude(req.latitude());
+        d.setLongitude(req.longitude());
+        d.setContactName(req.contactName());
+        d.setContactPhone(req.contactPhone());
+        d.setSafetyConfirmed(req.safetyConfirmed());
 
-        if (volunteer.getRole() != Role.VOLUNTEER && actor.getRole() != Role.ADMIN && actor.getRole() != Role.NGO) {
-            throw new IllegalStateException("Only volunteers, NGOs, or admins can dispatch pickups");
-        }
-
-        donation.setAssignedVolunteerId(volunteer.getId());
-        donation.setAssignedVolunteerName(volunteer.getName());
-        donation.setStatus(DonationStatus.DISPATCHED);
-        donation.setUpdatedAt(Instant.now());
-
-        FoodDonation saved = donationRepository.save(donation);
-        messagingTemplate.convertAndSend("/topic/donations", saved);
-
-        notificationService.publish(
-                "ALL",
-                null,
-                "DISPATCHED",
-                "Courier Dispatched: " + volunteer.getName(),
-                volunteer.getName() + " is en route to pick up " + saved.getTitle() + ".",
-                saved.getId(),
-                "INFO"
+        FoodSafetyService.UrgencyResult urgency = foodSafetyService.evaluateUrgency(
+                req.foodCategory(), req.storageConditions(), req.expiryDateTime()
         );
-        return saved;
-    }
-
-    public FoodDonation updateStatus(String donationId, DonationStatus newStatus) {
-        FoodDonation donation = getDonation(donationId);
-        donation.setStatus(newStatus);
-        donation.setUpdatedAt(Instant.now());
-        if (newStatus == DonationStatus.DELIVERED) {
-            donation.setDeliveredAt(Instant.now());
-            if (donation.getClaimedByNgoId() != null) {
-                userRepository.findById(donation.getClaimedByNgoId()).ifPresent(ngo -> {
-                    ngo.setCurrentLoadKg(Math.max(0.0, ngo.getCurrentLoadKg() - donation.getQuantityKg()));
-                    userRepository.save(ngo);
-                });
-            }
-        }
-        FoodDonation saved = donationRepository.save(donation);
-        messagingTemplate.convertAndSend("/topic/donations", saved);
-
-        notificationService.publish(
-                "ALL",
-                null,
-                "STATUS_CHANGE",
-                saved.getTitle() + " -> " + newStatus.name(),
-                "Donation status updated to " + newStatus.name().replace('_', ' ').toLowerCase() + ".",
-                saved.getId(),
-                newStatus == DonationStatus.DELIVERED ? "SUCCESS" : "INFO"
-        );
-        return saved;
+        d.setUrgencyScore(urgency.urgencyScore());
+        d.setRiskLevel(urgency.riskLevel());
     }
 }

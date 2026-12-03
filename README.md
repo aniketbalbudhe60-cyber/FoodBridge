@@ -1,63 +1,56 @@
 # FoodBridge — Smart Food Donation & Redistribution Platform
 
-FoodBridge connects surplus food donors (restaurants, caterers, supermarkets) with verified NGOs/shelters and volunteer couriers using AI spoilage-risk prioritization, geospatial matching, real-time WebSocket dispatch alerts, and environmental impact analytics.
+**FoodBridge** connects restaurants, hotels, hostels, event organizers, grocery stores, and individuals who have surplus food with verified NGOs, volunteer couriers, and community receivers.
 
-## Architecture
+## Technology Stack
 
-| Service | Tech Stack | Directory | Default Port |
-| --- | --- | --- | --- |
-| **Frontend** | React.js, HTML5, CSS3, JavaScript (Vite), STOMP/SockJS, Google Maps API | [`frontend/`](frontend/) | `5173` |
-| **Backend API** | Java 21, Spring Boot 3.4, Spring Data MongoDB, Spring Security + JWT, WebSocket, Cloudinary | [`backend/`](backend/) | `8080` |
-| **AI Microservice** | Python, Flask, NumPy, Gunicorn (Spoilage Risk, Smart Matching, Impact Forecast) | [`ai-service/`](ai-service/) | `5001` |
-| **Database** | MongoDB (local or MongoDB Atlas) | — | `27017` |
+- **Frontend (`frontend/`)**: React.js, JavaScript, Tailwind CSS, React Router, Axios, Lucide React, Leaflet + OpenStreetMap, STOMP/SockJS
+- **Backend (`backend/`)**: Java 21, Spring Boot 3.4, Spring Security + JWT, Spring Data MongoDB, WebSocket, JavaMailSender, Cloudinary
+- **AI Microservice (`ai-service/`)**: Python, Flask, NumPy (optional ML scoring module)
+- **Database**: MongoDB Atlas (`users`, `donations`, `donationRequests`, `volunteerAssignments`, `notifications`, `receivers`, `distributionRecords`, `reports`, `impactStatistics`)
+- **Deployment**: Vercel (`frontend/vercel.json`) or Render (`render.yaml`)
 
-## Key Features
+## Roles & Workflows
 
-- **Role-Based JWT Authentication (`DONOR`, `NGO`, `VOLUNTEER`, `ADMIN`)**: Spring Security stateless JWT auth with BCrypt password hashing and seeded demo profiles (`FoodBridge@123`).
-- **AI Expiry & Spoilage Risk Prioritization**: Flask AI service evaluates food category, storage condition (`AMBIENT`, `HEATED_HOLDING`, `REFRIGERATED`, `FROZEN`), remaining safe hours, and batch age to produce a 0–100 urgency score (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`).
-- **Smart Donor-to-NGO Matching & Volunteer Dispatch**: Multi-factor Haversine proximity, shelter capacity fit, category/dietary alignment, and volunteer ETA ranking.
-- **Real-Time WebSocket Alerts**: STOMP over SockJS (`/ws`) pushes new surplus posts, NGO claims, and delivery updates immediately to connected dashboards.
-- **Cloudinary Media Upload**: Uploads surplus food photos via `/api/media/upload` (with automatic inline preview fallback when Cloudinary credentials are unset).
-- **Google Maps & Live Geospatial Rescue Map**: Renders Google Maps markers when `VITE_GOOGLE_MAPS_API_KEY` is provided, and an interactive SVG geospatial rescue map out of the box.
-- **Impact Analytics**: Tracks meals rescued (`~0.45 kg/meal`), CO2 emissions prevented, embedded water footprint saved, and category volume breakdowns.
+1. **DONOR**: Create/edit/delete eligible surplus food listings with food safety fields and Cloudinary photos; accept or reject NGO requests; track pickups.
+2. **NGO** *(Admin approval required)*: Search & filter available donations by category, distance, and nearest expiry; view smart-match scores; request food; assign volunteers; confirm collection & distribution; publish receiver schedules; report unsafe food.
+3. **VOLUNTEER** *(Admin approval required)*: View assigned delivery tasks with pickup/delivery map routes and donor/NGO contacts; accept/reject tasks; confirm pickup and delivery.
+4. **RECEIVER**: View upcoming NGO distribution locations & schedules; privately register interest (personal details are never exposed publicly).
+5. **ADMIN**: View platform statistics; approve/reject NGO & volunteer accounts; suspend fraudulent accounts; monitor all donations/requests; resolve safety reports.
 
-## Quick Start (Local Development)
+## Food Safety Disclaimer
 
-### 1. Run the Python Flask AI Service
-```bash
-cd ai-service
-pip install -r requirements.txt
-python app.py
-```
+FoodBridge verifies preparation/expiry timestamps, enforces storage-window rules, automatically marks overdue donations as `EXPIRED`, and supports unsafe-food reporting. **FoodBridge is not a food safety certification authority**—all parties must independently inspect food quality prior to consumption.
 
-### 2. Run the Java Spring Boot Backend
-Ensure MongoDB is running (or set `MONGODB_URI` to a MongoDB Atlas cluster):
-```bash
+## Local Setup
+
+### Backend (`backend/`)
+Copy `backend/.env.example` to `backend/.env`, set `MONGODB_URI`, `JWT_SECRET`, and optional `CLOUDINARY_*` / `MAIL_*` keys, then run:
+```powershell
 cd backend
+mvn test
 mvn spring-boot:run
 ```
 
-### 3. Run the React.js Frontend
-```bash
+### Frontend (`frontend/`)
+Copy `frontend/.env.example` to `frontend/.env` (`VITE_API_BASE_URL=http://localhost:8080`), then run:
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. If the backend is not running yet, the frontend automatically enters interactive **Demo Mode** so you can explore every portal immediately.
+## Demo Accounts (Seeded on Empty Database)
 
-## Docker Compose (Full Stack)
+Password for all seeded accounts: **`FoodBridge@123`**
 
-```bash
-docker compose up --build
-```
-
-- Frontend: `http://localhost:3000`
-- Backend API: `http://localhost:8080`
-- Flask AI Service: `http://localhost:5001`
-- MongoDB: `mongodb://localhost:27017/foodbridge`
+- Donor: `donor@foodbridge.org`
+- NGO: `ngo@foodbridge.org` / `sunrise@foodbridge.org`
+- Volunteer: `volunteer@foodbridge.org`
+- Receiver: `receiver@foodbridge.org`
+- Admin: `admin@foodbridge.org`
 
 ## Deployment
 
-- **Render**: Use [`render.yaml`](render.yaml) as a Render Blueprint (`foodbridge-ai`, `foodbridge-backend`, `foodbridge-frontend`), supplying your `MONGODB_URI` (MongoDB Atlas) and Cloudinary keys.
-- **AWS**: Use the multi-stage `Dockerfile`s in `backend/`, `ai-service/`, and `frontend/` with AWS ECS/Fargate or Elastic Beanstalk + MongoDB Atlas, S3/CloudFront for `frontend/dist`, and GitHub Actions ([`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml)) for CI/CD.
+- **Backend (Render)**: Deploy [`backend/Dockerfile`](backend/Dockerfile) or use [`render.yaml`](render.yaml). Set `MONGODB_URI`, `JWT_SECRET`, `CLOUDINARY_*`, `MAIL_*`, and `CORS_ALLOWED_ORIGINS`.
+- **Frontend (Vercel or Render)**: Deploy `frontend/` with root directory `frontend`, build command `npm run build`, output directory `dist`, and `VITE_API_BASE_URL` pointing to your backend URL.

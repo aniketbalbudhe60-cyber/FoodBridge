@@ -2,8 +2,17 @@ package com.foodbridge.service;
 
 import com.foodbridge.dto.AuthDtos.AuthResponse;
 import com.foodbridge.dto.AuthDtos.LoginRequest;
+import com.foodbridge.dto.AuthDtos.MessageResponse;
 import com.foodbridge.dto.AuthDtos.RegisterRequest;
+import com.foodbridge.dto.AuthDtos.ResetPasswordRequest;
 import com.foodbridge.dto.AuthDtos.UserProfileDto;
+import com.foodbridge.dto.AuthDtos.VerifyEmailRequest;
+import com.foodbridge.exception.BadRequestException;
+import com.foodbridge.exception.ConflictException;
+import com.foodbridge.exception.ForbiddenException;
+import com.foodbridge.exception.ResourceNotFoundException;
+import com.foodbridge.model.ApprovalStatus;
+import com.foodbridge.model.Role;
 import com.foodbridge.model.User;
 import com.foodbridge.repository.UserRepository;
 import com.foodbridge.security.JwtService;
@@ -12,33 +21,45 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
 public class AuthService {
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final EmailService emailService;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            AuthenticationManager authenticationManager) {
+            AuthenticationManager authenticationManager,
+            EmailService emailService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.authenticationManager = authenticationManager;
+        this.emailService = emailService;
     }
 
-    public AuthResponse register(RegisterRequest request) {
+    public MessageResponse register(RegisterRequest request) {
+        if (request.role() == Role.ADMIN) {
+            throw new ForbiddenException("Admin accounts cannot be created via public registration");
+        }
         String email = request.email().trim().toLowerCase();
         if (userRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("An account with this email already exists");
+            throw new ConflictException("An account with this email already exists");
         }
 
+        String otp = generateOtp();
         User user = new User();
         user.setName(request.name().trim());
         user.setEmail(email);
@@ -62,32 +83,117 @@ public class AuthService {
             user.setVehicleType(request.vehicleType());
         }
 
-        User saved = userRepository.save(user);
-        String token = jwtService.generateToken(saved);
-        return new AuthResponse(token, toProfile(saved));
+        boolean needsAdminApproval = request.role() == Role.NGO || request.role() == Role.VOLUNTEER;
+        user.setApprovalStatus(needsAdminApproval ? ApprovalStatus.PENDING : ApprovalStatus.APPROVED);
+        user.setEmailVerified(false);
+        user.setVerificationOtp(otp);
+        user.setOtpExpiresAt(Instant.now().plus(15, ChronoUnit.MINUTES));
+
+        userRepository.save(user);
+
+        emailService.sendEmail(
+                email,
+                "FoodBridge Email Verification OTP",
+                "Welcome to FoodBridge! Your 6-digit verification OTP is: " + otp + " (valid for 15 minutes)."
+        );
+
+        String msg = needsAdminApproval
+                ? "Registration successful! Verify your email OTP, then await Admin approval for your " + request.role() + " account."
+                : "Registration successful! Verify your email using the 6-digit OTP sent to your email.";
+        return new MessageResponse(msg, emailService.isSmtpConfigured() ? null : otp);
+    }
+
+    public MessageResponse verifyEmail(VerifyEmailRequest request) {
+        User user = getByEmail(request.email());
+        if (user.isEmailVerified()) {
+            return new MessageResponse("Email is already verified.", null);
+        }
+        if (user.getVerificationOtp() == null || !user.getVerificationOtp().equals(request.otp().trim())) {
+            throw new BadRequestException("Invalid verification OTP");
+        }
+        if (user.getOtpExpiresAt() == null || user.getOtpExpiresAt().isBefore(Instant.now())) {
+            throw new BadRequestException("Verification OTP has expired");
+        }
+
+        user.setEmailVerified(true);
+        user.setVerificationOtp(null);
+        user.setOtpExpiresAt(null);
+        user.setUpdatedAt(Instant.now());
+        userRepository.save(user);
+
+        String message = user.getApprovalStatus() == ApprovalStatus.PENDING
+                ? "Email verified! Your account is pending Admin approval before login."
+                : "Email verified successfully! You can now sign in.";
+        return new MessageResponse(message, null);
     }
 
     public AuthResponse login(LoginRequest request) {
         String email = request.email().trim().toLowerCase();
         authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(email, request.password()));
         User user = getByEmail(email);
+
+        if (!user.isEmailVerified()) {
+            throw new ForbiddenException("Please verify your email OTP before signing in");
+        }
+        if (user.getApprovalStatus() == ApprovalStatus.PENDING) {
+            throw new ForbiddenException("Your " + user.getRole() + " account is awaiting Admin approval");
+        }
+        if (user.getApprovalStatus() == ApprovalStatus.REJECTED) {
+            throw new ForbiddenException("Your account application was rejected by Admin");
+        }
+        if (user.getApprovalStatus() == ApprovalStatus.SUSPENDED) {
+            throw new ForbiddenException("This account has been suspended");
+        }
+
         String token = jwtService.generateToken(user);
         return new AuthResponse(token, toProfile(user));
     }
 
-    public User getByEmail(String email) {
-        return userRepository.findByEmail(email.trim().toLowerCase())
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+    public MessageResponse forgotPassword(String rawEmail) {
+        String email = rawEmail.trim().toLowerCase();
+        User user = userRepository.findByEmail(email).orElse(null);
+        if (user == null) {
+            return new MessageResponse("If an account exists for that email, a reset OTP has been sent.", null);
+        }
+        String otp = generateOtp();
+        user.setResetOtp(otp);
+        user.setOtpExpiresAt(Instant.now().plus(15, ChronoUnit.MINUTES));
+        userRepository.save(user);
+
+        emailService.sendEmail(
+                email,
+                "FoodBridge Password Reset OTP",
+                "Your FoodBridge password reset OTP is: " + otp + " (valid for 15 minutes)."
+        );
+        return new MessageResponse(
+                "Password reset OTP sent.",
+                emailService.isSmtpConfigured() ? null : otp
+        );
     }
 
-    public UserProfileDto updateLocationAndAvailability(String email, double lat, double lng, Boolean available) {
-        User user = getByEmail(email);
-        user.setLatitude(lat);
-        user.setLongitude(lng);
-        if (available != null) {
-            user.setAvailable(available);
+    public MessageResponse resetPassword(ResetPasswordRequest request) {
+        User user = getByEmail(request.email());
+        if (user.getResetOtp() == null || !user.getResetOtp().equals(request.otp().trim())) {
+            throw new BadRequestException("Invalid password reset OTP");
         }
-        return toProfile(userRepository.save(user));
+        if (user.getOtpExpiresAt() == null || user.getOtpExpiresAt().isBefore(Instant.now())) {
+            throw new BadRequestException("Reset OTP has expired");
+        }
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setResetOtp(null);
+        user.setOtpExpiresAt(null);
+        user.setUpdatedAt(Instant.now());
+        userRepository.save(user);
+        return new MessageResponse("Password has been reset successfully.", null);
+    }
+
+    public User getByEmail(String email) {
+        return userRepository.findByEmail(email.trim().toLowerCase())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    }
+
+    private String generateOtp() {
+        return String.format("%06d", RANDOM.nextInt(1_000_000));
     }
 
     public static UserProfileDto toProfile(User user) {
@@ -96,6 +202,8 @@ public class AuthService {
                 user.getName(),
                 user.getEmail(),
                 user.getRole(),
+                user.getApprovalStatus(),
+                user.isEmailVerified(),
                 user.getPhone(),
                 user.getOrganizationName(),
                 user.getAddress(),

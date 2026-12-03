@@ -4,5 +4,6 @@ public enum Role {
     DONOR,
     NGO,
     VOLUNTEER,
+    RECEIVER,
     ADMIN
 }

@@ -1,9 +1,13 @@
 package com.foodbridge.controller;
 
 import com.foodbridge.dto.AuthDtos.AuthResponse;
+import com.foodbridge.dto.AuthDtos.ForgotPasswordRequest;
 import com.foodbridge.dto.AuthDtos.LoginRequest;
+import com.foodbridge.dto.AuthDtos.MessageResponse;
 import com.foodbridge.dto.AuthDtos.RegisterRequest;
+import com.foodbridge.dto.AuthDtos.ResetPasswordRequest;
 import com.foodbridge.dto.AuthDtos.UserProfileDto;
+import com.foodbridge.dto.AuthDtos.VerifyEmailRequest;
 import com.foodbridge.model.User;
 import com.foodbridge.service.AuthService;
 import jakarta.validation.Valid;
@@ -28,8 +32,13 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
+    public MessageResponse register(@Valid @RequestBody RegisterRequest request) {
         return authService.register(request);
+    }
+
+    @PostMapping("/verify-email")
+    public MessageResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        return authService.verifyEmail(request);
     }
 
     @PostMapping("/login")
@@ -37,8 +46,18 @@ public class AuthController {
         return authService.login(request);
     }
 
+    @PostMapping("/forgot-password")
+    public MessageResponse forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        return authService.forgotPassword(request.email());
+    }
+
+    @PostMapping("/reset-password")
+    public MessageResponse resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        return authService.resetPassword(request);
+    }
+
     @GetMapping("/me")
-    public UserProfileDto currentUser(Authentication authentication) {
+    public UserProfileDto me(Authentication authentication) {
         User user = authService.getByEmail(authentication.getName());
         return AuthService.toProfile(user);
     }
