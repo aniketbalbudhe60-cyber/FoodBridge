@@ -1,6 +1,6 @@
 import React from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { getDashboardPathForRole, useAuth } from "../context/AuthContext";
+import { getDashboardPathForRole, useAuth } from "../../context/AuthContext";
 
 export default function ProtectedRoute({ allowedRoles, children }) {
   const { user, loading, isAuthenticated } = useAuth();

@@ -22,7 +22,23 @@
 
 FoodBridge verifies preparation/expiry timestamps, enforces storage-window rules, automatically marks overdue donations as `EXPIRED`, and supports unsafe-food reporting. **FoodBridge is not a food safety certification authority**—all parties must independently inspect food quality prior to consumption.
 
-## Local Setup
+## Local Setup (One-Command Startup)
+
+Copy `backend/.env.example` to `backend/.env` and set your `MONGODB_URI` and `JWT_SECRET` (plus optional `CLOUDINARY_*` / `MAIL_*` keys), then run **one command** from the project root:
+
+```powershell
+npm start
+```
+*(Or run `.\start-foodbridge.ps1` / double-click `start-foodbridge.bat`.)*
+
+This starts:
+- **React Frontend**: `http://localhost:5173`
+- **Spring Boot Backend**: `http://localhost:8080`
+- **Flask AI Service**: `http://localhost:5001` (when `ai-service/.venv` is present)
+
+Use `npm run start:rebuild` if you edit backend Java files and want to repackage the JAR.
+
+### Manual Service Commands (Optional)
 
 ### Backend (`backend/`)
 Copy `backend/.env.example` to `backend/.env`, set `MONGODB_URI`, `JWT_SECRET`, and optional `CLOUDINARY_*` / `MAIL_*` keys, then run:

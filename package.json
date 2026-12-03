@@ -1,0 +1,12 @@
+{
+  "name": "foodbridge",
+  "private": true,
+  "version": "1.0.0",
+  "description": "FoodBridge - Smart Food Donation & Redistribution Platform",
+  "scripts": {
+    "start": "powershell -ExecutionPolicy Bypass -File ./start-foodbridge.ps1",
+    "start:rebuild": "powershell -ExecutionPolicy Bypass -File ./start-foodbridge.ps1 -Rebuild",
+    "test:backend": "mvn -f backend/pom.xml test",
+    "build:frontend": "npm --prefix frontend run build"
+  }
+}
