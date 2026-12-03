@@ -2,6 +2,7 @@ services:
   - type: web
     name: foodbridge-ai
     runtime: python
+    plan: free
     rootDir: ai-service
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 2 app:app
@@ -13,6 +14,7 @@ services:
   - type: web
     name: foodbridge-backend
     runtime: docker
+    plan: free
     rootDir: backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /actuator/health

@@ -29,7 +29,10 @@ public class AiClientService {
     private final RestClient restClient;
 
     public AiClientService(@Value("${foodbridge.ai.service-url:http://localhost:5001}") String aiServiceUrl) {
-        this.restClient = RestClient.builder().baseUrl(aiServiceUrl).build();
+        String normalized = (aiServiceUrl.startsWith("http://") || aiServiceUrl.startsWith("https://"))
+                ? aiServiceUrl
+                : "http://" + aiServiceUrl;
+        this.restClient = RestClient.builder().baseUrl(normalized).build();
     }
 
     public SpoilageAssessmentDto assessSpoilageRisk(
