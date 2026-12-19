@@ -193,7 +193,7 @@ export default function NgoDashboard() {
 
   const pendingReqs = myRequests.filter((r) => r.status === "PENDING");
   const acceptedReqs = myRequests.filter((r) =>
-    ["ACCEPTED", "COLLECTED"].includes(r.status)
+    ["ACCEPTED", "ASSIGNED", "COLLECTED"].includes(r.status)
   );
   const completedReqs = myRequests.filter((r) => r.status === "DISTRIBUTED");
 

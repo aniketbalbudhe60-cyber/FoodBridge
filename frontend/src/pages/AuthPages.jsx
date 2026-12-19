@@ -1,3 +1,4 @@
+import LocationFields from "../components/common/LocationFields";
 import React, { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { HeartHandshake, KeyRound, MailCheck } from "lucide-react";
@@ -53,12 +54,13 @@ export function LoginPage() {
   };
 
   return (
-    <AuthShell title="Sign In to FoodBridge" subtitle="Access your role-based dashboard">
+    <AuthShell title="Sign in to FoodBridge">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
-          <input
+          <label htmlFor="email" className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+          <input id="email"
             type="email"
+            autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -67,9 +69,10 @@ export function LoginPage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-          <input
+          <label htmlFor="password" className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+          <input id="password"
             type="password"
+            autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -79,7 +82,7 @@ export function LoginPage() {
         </div>
 
         {error && (
-          <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          <div role="alert" className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
             {error}
           </div>
         )}
@@ -128,7 +131,7 @@ export function RegisterPage() {
       : "DONOR",
     phone: "",
     organizationName: "",
-    address: "MG Road, Bengaluru",
+    address: "",
     latitude: 12.9716,
     longitude: 77.5946,
     capacityKg: 150,
@@ -146,7 +149,9 @@ export function RegisterPage() {
         ...form,
         latitude: Number(form.latitude),
         longitude: Number(form.longitude),
-        capacityKg: Number(form.capacityKg),
+        capacityKg: form.role === "NGO" ? Number(form.capacityKg) : undefined,
+        vehicleType: form.role === "VOLUNTEER" ? form.vehicleType : undefined,
+        organizationName: ["NGO", "DONOR"].includes(form.role) ? form.organizationName : undefined,
       });
       addToast(
         res.devOtp
@@ -166,28 +171,31 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      title="Create FoodBridge Account"
-      subtitle="Join as a Donor, NGO, Volunteer, or Receiver"
+      title="Create your account"
+      subtitle="Choose how you want to participate."
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Account Type</label>
-          <select
+          <label htmlFor="account-type" className="block text-xs font-semibold text-slate-700 mb-1">Account Type</label>
+          <select id="account-type"
             value={form.role}
             onChange={(e) => setForm({ ...form, role: e.target.value })}
             className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
           >
-            <option value="DONOR">Food Donor (Restaurant / Hotel / Hostel / Individual)</option>
-            <option value="NGO">NGO / Charitable Organization (Requires Admin Approval)</option>
-            <option value="VOLUNTEER">Volunteer Courier (Requires Admin Approval)</option>
-            <option value="RECEIVER">Food Receiver</option>
+            <option value="DONOR">Food donor</option>
+            <option value="NGO">NGO</option>
+            <option value="VOLUNTEER">Volunteer courier</option>
+            <option value="RECEIVER">Food receiver</option>
           </select>
+          {["NGO", "VOLUNTEER"].includes(form.role) && (
+            <p className="mt-1 text-xs text-slate-600">An administrator will review your account after email verification.</p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
-            <input
+            <label htmlFor="full-name" className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+            <input id="full-name"
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -195,9 +203,11 @@ export function RegisterPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
-            <input
+            <label htmlFor="phone" className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+            <input id="phone"
               required
+              type="tel"
+              autoComplete="tel"
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
               placeholder="+91 98..."
@@ -208,10 +218,10 @@ export function RegisterPage() {
 
         {(form.role === "DONOR" || form.role === "NGO") && (
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor="organization-kitchen-name" className="block text-xs font-semibold text-slate-700 mb-1">
               Organization / Kitchen Name
             </label>
-            <input
+            <input id="organization-kitchen-name"
               value={form.organizationName}
               onChange={(e) => setForm({ ...form, organizationName: e.target.value })}
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
@@ -220,9 +230,10 @@ export function RegisterPage() {
         )}
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
-          <input
+          <label htmlFor="email" className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+          <input id="email"
             type="email"
+            autoComplete="email"
             required
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -231,9 +242,11 @@ export function RegisterPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-          <input
+          <label htmlFor="password" className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+          <input id="password"
             type="password"
+            autoComplete="new-password"
+            placeholder="At least 6 characters"
             minLength={6}
             required
             value={form.password}
@@ -243,8 +256,8 @@ export function RegisterPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Address</label>
-          <input
+          <label htmlFor="address" className="block text-xs font-semibold text-slate-700 mb-1">Address</label>
+          <input id="address"
             required
             value={form.address}
             onChange={(e) => setForm({ ...form, address: e.target.value })}
@@ -252,10 +265,21 @@ export function RegisterPage() {
           />
         </div>
 
+        <LocationFields form={form} setForm={setForm} registration />
+
+        {form.role === "NGO" && (
+          <label className="block text-xs font-semibold text-slate-700">
+            Food capacity (kg)
+            <input type="number" required min="0.01" step="any" value={form.capacityKg}
+              onChange={e => setForm({ ...form, capacityKg: e.target.value })}
+              className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </label>
+        )}
+
         {form.role === "VOLUNTEER" && (
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Vehicle Type</label>
-            <select
+            <label htmlFor="vehicle-type" className="block text-xs font-semibold text-slate-700 mb-1">Vehicle Type</label>
+            <select id="vehicle-type"
               value={form.vehicleType}
               onChange={(e) => setForm({ ...form, vehicleType: e.target.value })}
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
@@ -269,7 +293,7 @@ export function RegisterPage() {
         )}
 
         {error && (
-          <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          <div role="alert" className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
             {error}
           </div>
         )}
@@ -299,6 +323,21 @@ export function VerifyEmailPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState(searchParams.get("email") || "");
   const [otp, setOtp] = useState("");
+  const [resending, setResending] = useState(false);
+
+  async function resend() {
+    setError("");
+    setResending(true);
+    try {
+      const result = await authApi.resendVerification(email);
+      setOtp("");
+      addToast(result.devOtp ? "Development code: " + result.devOtp : result.message, "success");
+    } catch (err) {
+      setError(extractErrorMessage(err, "Could not resend the code"));
+    } finally {
+      setResending(false);
+    }
+  }
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -321,9 +360,10 @@ export function VerifyEmailPage() {
     <AuthShell title="Verify Your Email" subtitle="Enter the 6-digit OTP sent to your email">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
-          <input
+          <label htmlFor="email" className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+          <input id="email"
             type="email"
+            autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -331,9 +371,12 @@ export function VerifyEmailPage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">6-Digit OTP</label>
-          <input
+          <label htmlFor="verification-otp" className="block text-xs font-semibold text-slate-700 mb-1">6-Digit OTP</label>
+          <input id="verification-otp"
             required
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            maxLength={6}
             value={otp}
             onChange={(e) => setOtp(e.target.value)}
             placeholder="123456"
@@ -341,17 +384,21 @@ export function VerifyEmailPage() {
           />
         </div>
         {error && (
-          <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          <div role="alert" className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
             {error}
           </div>
         )}
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || resending}
           className="w-full py-2.5 rounded-xl bg-[#166534] text-white font-semibold text-sm hover:bg-[#14532d] inline-flex items-center justify-center gap-2"
         >
           <MailCheck className="w-4 h-4" />
           {submitting ? "Verifying..." : "Verify Email"}
+        </button>
+        <button type="button" onClick={resend} disabled={resending || submitting || !email.trim()}
+          className="w-full py-2 text-sm font-semibold text-[#166534] disabled:opacity-50">
+          {resending ? "Sending…" : "Resend verification code"}
         </button>
       </form>
     </AuthShell>
@@ -389,9 +436,10 @@ export function ForgotPasswordPage() {
     <AuthShell title="Forgot Password" subtitle="Request a password reset OTP">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Account Email</label>
-          <input
+          <label htmlFor="account-email" className="block text-xs font-semibold text-slate-700 mb-1">Account Email</label>
+          <input id="account-email"
             type="email"
+            autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -399,7 +447,7 @@ export function ForgotPasswordPage() {
           />
         </div>
         {error && (
-          <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          <div role="alert" className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
             {error}
           </div>
         )}
@@ -444,9 +492,10 @@ export function ResetPasswordPage() {
     <AuthShell title="Reset Password" subtitle="Set a new password using your reset OTP">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
-          <input
+          <label htmlFor="email" className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+          <input id="email"
             type="email"
+            autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -454,18 +503,23 @@ export function ResetPasswordPage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Reset OTP</label>
-          <input
+          <label htmlFor="reset-otp" className="block text-xs font-semibold text-slate-700 mb-1">Reset OTP</label>
+          <input id="reset-otp"
             required
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            maxLength={6}
             value={otp}
             onChange={(e) => setOtp(e.target.value)}
             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
-          <input
+          <label htmlFor="new-password" className="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
+          <input id="new-password"
             type="password"
+            autoComplete="new-password"
+            placeholder="At least 6 characters"
             minLength={6}
             required
             value={newPassword}
@@ -474,7 +528,7 @@ export function ResetPasswordPage() {
           />
         </div>
         {error && (
-          <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          <div role="alert" className="text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
             {error}
           </div>
         )}

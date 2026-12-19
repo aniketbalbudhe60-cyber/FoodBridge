@@ -16,6 +16,9 @@ apiClient.interceptors.request.use((config) => {
 });
 
 export function extractErrorMessage(err, fallback = "Something went wrong") {
+  if (err?.code === "ERR_NETWORK" || err?.code === "ECONNABORTED") {
+    return "We couldn’t reach FoodBridge. Check your connection and try again.";
+  }
   return (
     err?.response?.data?.error ||
     err?.response?.data?.message ||
@@ -27,6 +30,7 @@ export function extractErrorMessage(err, fallback = "Something went wrong") {
 export const authApi = {
   register: (payload) => apiClient.post("/api/auth/register", payload).then((r) => r.data),
   login: (payload) => apiClient.post("/api/auth/login", payload).then((r) => r.data),
+  resendVerification: (email) => apiClient.post("/api/auth/resend-verification", { email }).then(r => r.data),
   verifyEmail: (payload) => apiClient.post("/api/auth/verify-email", payload).then((r) => r.data),
   forgotPassword: (payload) =>
     apiClient.post("/api/auth/forgot-password", payload).then((r) => r.data),
@@ -107,7 +111,7 @@ export const mediaApi = {
     formData.append("file", file);
     return apiClient
       .post("/api/media/upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 60000,
       })
       .then((r) => r.data);
   },

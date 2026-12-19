@@ -30,6 +30,7 @@ public class User {
     private String verificationOtp;
     private String resetOtp;
     private Instant otpExpiresAt;
+    private Instant resetOtpExpiresAt;
 
     private String phone;
     private String organizationName;
@@ -68,6 +69,8 @@ public class User {
     public void setVerificationOtp(String verificationOtp) { this.verificationOtp = verificationOtp; }
     public String getResetOtp() { return resetOtp; }
     public void setResetOtp(String resetOtp) { this.resetOtp = resetOtp; }
+    public Instant getResetOtpExpiresAt() { return resetOtpExpiresAt; }
+    public void setResetOtpExpiresAt(Instant expiresAt) { this.resetOtpExpiresAt = expiresAt; }
     public Instant getOtpExpiresAt() { return otpExpiresAt; }
     public void setOtpExpiresAt(Instant otpExpiresAt) { this.otpExpiresAt = otpExpiresAt; }
     public String getPhone() { return phone; }

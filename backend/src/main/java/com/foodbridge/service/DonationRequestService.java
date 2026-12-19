@@ -106,6 +106,9 @@ public class DonationRequestService {
         FoodDonation donation = donationRepository.findById(req.getDonationId())
                 .orElseThrow(() -> new ResourceNotFoundException("Donation not found"));
 
+        if (donation.getStatus() != DonationStatus.REQUESTED || !donation.getExpiryDateTime().isAfter(Instant.now())) {
+            throw new BadRequestException("Donation is no longer available");
+        }
         req.setStatus(RequestStatus.ACCEPTED);
         req.setUpdatedAt(Instant.now());
         DonationRequest saved = requestRepository.save(req);
@@ -147,10 +150,25 @@ public class DonationRequestService {
         if (!req.getDonorId().equals(actor.getId()) && actor.getRole() != Role.ADMIN) {
             throw new ForbiddenException("Only the donor can reject this request");
         }
+        if (req.getStatus() != RequestStatus.PENDING) {
+            throw new BadRequestException("Only pending requests can be declined");
+        }
         req.setStatus(RequestStatus.REJECTED);
         req.setUpdatedAt(Instant.now());
         DonationRequest saved = requestRepository.save(req);
 
+        boolean pending = requestRepository.findByDonationId(req.getDonationId()).stream()
+                .anyMatch(other -> other.getStatus() == RequestStatus.PENDING);
+        if (!pending) {
+            donationRepository.findById(req.getDonationId()).ifPresent(d -> {
+                if (d.getStatus() == DonationStatus.REQUESTED) {
+                    d.setStatus(d.getExpiryDateTime().isAfter(Instant.now())
+                            ? DonationStatus.AVAILABLE : DonationStatus.EXPIRED);
+                    d.setUpdatedAt(Instant.now());
+                    donationRepository.save(d);
+                }
+            });
+        }
         notificationService.publish(
                 "NGO",
                 req.getNgoId(),
@@ -168,6 +186,9 @@ public class DonationRequestService {
         if (!req.getNgoId().equals(actor.getId()) && actor.getRole() != Role.ADMIN) {
             throw new ForbiddenException("Only the requesting NGO can confirm collection");
         }
+        if (req.getStatus() != RequestStatus.ACCEPTED) {
+            throw new BadRequestException("This request is not awaiting direct collection");
+        }
         req.setStatus(RequestStatus.COLLECTED);
         req.setUpdatedAt(Instant.now());
         DonationRequest saved = requestRepository.save(req);
@@ -184,6 +205,9 @@ public class DonationRequestService {
         DonationRequest req = getById(requestId);
         if (!req.getNgoId().equals(actor.getId()) && actor.getRole() != Role.ADMIN) {
             throw new ForbiddenException("Only the NGO can confirm distribution");
+        }
+        if (req.getStatus() != RequestStatus.COLLECTED) {
+            throw new BadRequestException("Confirm collection before distribution");
         }
         req.setStatus(RequestStatus.DISTRIBUTED);
         req.setUpdatedAt(Instant.now());

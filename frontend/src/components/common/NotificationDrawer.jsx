@@ -31,7 +31,7 @@ export default function NotificationDrawer({ open, notifications, onClose, onMar
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {notifications.length === 0 ? (
             <div className="text-center py-12 text-slate-500 text-sm">
-              No notifications yet. Real-time WebSocket updates appear here automatically.
+              You have no notifications yet.
             </div>
           ) : (
             notifications.map((n) => (

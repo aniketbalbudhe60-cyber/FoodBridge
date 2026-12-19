@@ -11,33 +11,51 @@ export default function MapPage() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
 
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
+    let active = true;
     Promise.all([
       donationApi.list({ status: "AVAILABLE" }),
       userApi.ngos(),
       userApi.volunteers(),
     ])
       .then(([d, n, v]) => {
+        if (!active) return;
         setDonations(d.items || d || []);
         setNgos(n || []);
         setVolunteers(v || []);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [attempt]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       <Navbar />
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-[#1E293B]">Live Food Redistribution Map</h1>
+          <h1 className="text-2xl font-bold text-[#1E293B]">Food map</h1>
           <p className="text-sm text-slate-600 mt-1">
-            Explore active food donation pickup points, verified NGOs, and available volunteer
-            couriers using OpenStreetMap.
+            Select a marker to see pickup details, local NGOs or volunteer couriers.
           </p>
         </div>
 
-        {loading ? (
+        {failed ? (
+          <div role="alert" className="rounded-xl bg-white border p-6 text-center">
+            <p>We couldn’t load the food map. Check your connection and try again.</p>
+            <button className="mt-4 rounded-xl bg-[#166534] px-5 py-3 text-white"
+              onClick={() => {
+                setLoading(true);
+                setFailed(false);
+                setAttempt(value => value + 1);
+              }}>
+              Try again
+            </button>
+          </div>
+        ) : loading ? (
           <SkeletonCard count={2} />
         ) : (
           <RescueMap

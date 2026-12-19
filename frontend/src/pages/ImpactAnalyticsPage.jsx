@@ -10,15 +10,22 @@ export default function ImpactAnalyticsPage() {
   const [impact, setImpact] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
+    let active = true;
     Promise.all([analyticsApi.overview(), analyticsApi.monthly(), analyticsApi.impact()])
       .then(([ov, mo, im]) => {
+        if (!active) return;
         setOverview(ov);
         setMonthly(mo || []);
         setImpact(im);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [attempt]);
 
   const categories = Object.entries(impact?.categoryBreakdown || {});
   const locations = Object.entries(impact?.locationBreakdown || {});
@@ -30,13 +37,25 @@ export default function ImpactAnalyticsPage() {
       <Navbar />
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-[#1E293B]">Impact &amp; Redistribution Analytics</h1>
+          <h1 className="text-2xl font-bold text-[#1E293B]">Our impact</h1>
           <p className="text-sm text-slate-600 mt-1">
-            Estimated food rescue volumes, meals redistributed, and category/location breakdowns.
+            See how much food has been shared and where it went.
           </p>
         </div>
 
-        {loading ? (
+        {failed ? (
+          <div role="alert" className="rounded-xl bg-white border p-6 text-center">
+            <p>We couldn’t load the impact report. Check your connection and try again.</p>
+            <button className="mt-4 rounded-xl bg-[#166534] px-5 py-3 text-white"
+              onClick={() => {
+                setLoading(true);
+                setFailed(false);
+                setAttempt(value => value + 1);
+              }}>
+              Try again
+            </button>
+          </div>
+        ) : loading ? (
           <SkeletonCard count={4} />
         ) : (
           <>

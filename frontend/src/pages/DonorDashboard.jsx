@@ -1,3 +1,4 @@
+import LocationFields from "../components/common/LocationFields";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Check,
@@ -36,7 +37,7 @@ const DEFAULT_FORM = (user) => {
     storageConditions: "HEATED_HOLDING",
     dietaryType: "VEGETARIAN",
     imageUrl: "",
-    pickupAddress: user?.address || "MG Road, Bengaluru",
+    pickupAddress: user?.address || "",
     latitude: user?.latitude ?? 12.9756,
     longitude: user?.longitude ?? 77.6066,
     contactName: user?.name || "",
@@ -79,6 +80,11 @@ export default function DonorDashboard() {
   const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
+    if (file.size > 10 * 1024 * 1024) {
+      addToast("Choose a photo under 10 MB.", "error");
+      return;
+    }
     setUploading(true);
     try {
       const res = await mediaApi.uploadImage(file);
@@ -353,9 +359,17 @@ export default function DonorDashboard() {
                 <span className="truncate">
                   {uploading ? "Uploading..." : form.imageUrl ? "Photo Uploaded" : "Upload Photo"}
                 </span>
-                <input type="file" accept="image/*" hidden onChange={handleImageUpload} />
+                <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={uploading || submitting} hidden onChange={handleImageUpload} />
               </label>
             </div>
+
+            {form.imageUrl && (
+              <div className="sm:col-span-2 flex items-center gap-4">
+                <img src={form.imageUrl} alt="Donation preview" className="h-24 w-32 rounded-xl object-cover" />
+                <button type="button" disabled={uploading || submitting} className="text-sm text-red-700"
+                  onClick={() => setForm(current => ({ ...current, imageUrl: "" }))}>Remove photo</button>
+              </div>
+            )}
 
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -369,29 +383,7 @@ export default function DonorDashboard() {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Latitude</label>
-              <input
-                type="number"
-                step="any"
-                required
-                value={form.latitude}
-                onChange={(e) => setForm({ ...form, latitude: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Longitude</label>
-              <input
-                type="number"
-                step="any"
-                required
-                value={form.longitude}
-                onChange={(e) => setForm({ ...form, longitude: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
+            <LocationFields form={form} setForm={setForm} />
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -445,7 +437,7 @@ export default function DonorDashboard() {
             <div className="sm:col-span-2">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || uploading}
                 className="w-full py-2.5 rounded-xl bg-[#166534] text-white font-semibold text-sm hover:bg-[#14532d] disabled:opacity-60"
               >
                 {submitting

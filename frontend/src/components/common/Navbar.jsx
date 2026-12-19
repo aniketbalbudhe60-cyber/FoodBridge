@@ -46,7 +46,7 @@ export default function Navbar() {
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const navLinkClass = ({ isActive }) =>
-    `px-3 py-2 rounded-lg text-sm font-medium transition ${
+    `block px-3 py-2.5 rounded-lg text-sm font-medium transition ${
       isActive
         ? "bg-emerald-50 text-[#166534] font-semibold"
         : "text-slate-600 hover:text-[#166534] hover:bg-slate-100"
@@ -55,50 +55,43 @@ export default function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[74px] flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#166534] text-white grid place-items-center shadow-sm">
               <HeartHandshake className="w-5 h-5" />
             </div>
-            <div>
-              <div className="font-display font-bold text-lg text-[#1E293B] leading-none">
-                FoodBridge
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
-                Surplus Food Redistribution
-              </div>
-            </div>
+            <span className="text-[22px] tracking-tight font-extrabold text-[#153f30]">FoodBridge</span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-1">
             <NavLink to="/" className={navLinkClass} end>
               Home
             </NavLink>
             <NavLink to="/map" className={navLinkClass}>
-              Live Map
+              Food map
             </NavLink>
             <NavLink to="/impact" className={navLinkClass}>
-              Impact Analytics
+              Our impact
             </NavLink>
             {isAuthenticated && (
               <NavLink to={getDashboardPathForRole(user.role)} className={navLinkClass}>
-                My Dashboard
+                My dashboard
               </NavLink>
             )}
           </nav>
 
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-3">
             {isAuthenticated ? (
               <>
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
+                  className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
                     wsConnected
                       ? "bg-emerald-50 text-[#166534] border-emerald-200"
                       : "bg-slate-50 text-slate-600 border-slate-200"
                   }`}
                 >
                   {wsConnected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-                  {wsConnected ? "Live Alerts" : "Connected"}
+                  {wsConnected ? "Live alerts" : "Alerts offline"}
                 </span>
 
                 <button
@@ -115,7 +108,7 @@ export default function Navbar() {
                   )}
                 </button>
 
-                <div className="text-xs px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-medium">
+                <div className="truncate max-w-[150px] text-xs px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-medium">
                   <span className="font-bold text-[#166534]">{user.role}</span> &middot;{" "}
                   {user.organizationName || user.name}
                 </div>
@@ -138,13 +131,13 @@ export default function Navbar() {
                   to="/login"
                   className="px-3.5 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100"
                 >
-                  Sign In
+                  Sign in
                 </Link>
                 <Link
                   to="/register"
-                  className="px-4 py-2 rounded-lg text-sm font-semibold bg-[#166534] text-white hover:bg-[#14532d] shadow-sm"
+                  className="px-5 py-3 rounded-full text-sm font-semibold bg-[#166534] text-white hover:bg-[#14532d] shadow-sm"
                 >
-                  Get Started
+                  Get started
                 </Link>
               </>
             )}
@@ -153,7 +146,8 @@ export default function Navbar() {
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className="md:hidden p-2 rounded-lg border border-slate-200 text-slate-700"
+            className="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700"
+            aria-expanded={mobileOpen}
             aria-label="Toggle navigation"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -161,15 +155,15 @@ export default function Navbar() {
         </div>
 
         {mobileOpen && (
-          <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-2">
+          <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-2">
             <NavLink to="/" className={navLinkClass} onClick={() => setMobileOpen(false)} end>
               Home
             </NavLink>
             <NavLink to="/map" className={navLinkClass} onClick={() => setMobileOpen(false)}>
-              Live Map
+              Food map
             </NavLink>
             <NavLink to="/impact" className={navLinkClass} onClick={() => setMobileOpen(false)}>
-              Impact Analytics
+              Our impact
             </NavLink>
             {isAuthenticated ? (
               <>
@@ -178,8 +172,18 @@ export default function Navbar() {
                   className={navLinkClass}
                   onClick={() => setMobileOpen(false)}
                 >
-                  My Dashboard ({user.role})
+                  My dashboard ({user.role})
                 </NavLink>
+                <button
+                  type="button"
+                  className="flex items-center gap-2 px-3 py-2.5 text-sm font-medium"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setDrawerOpen(true);
+                  }}
+                >
+                  <Bell size={16} /> Notifications ({unreadCount} unread)
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -199,14 +203,14 @@ export default function Navbar() {
                   onClick={() => setMobileOpen(false)}
                   className="flex-1 text-center py-2 rounded-lg border border-slate-200 text-sm font-semibold"
                 >
-                  Sign In
+                  Sign in
                 </Link>
                 <Link
                   to="/register"
                   onClick={() => setMobileOpen(false)}
                   className="flex-1 text-center py-2 rounded-lg bg-[#166534] text-white text-sm font-semibold"
                 >
-                  Register
+                  Get started
                 </Link>
               </div>
             )}

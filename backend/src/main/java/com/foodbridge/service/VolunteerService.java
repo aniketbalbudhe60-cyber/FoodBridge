@@ -51,15 +51,21 @@ public class VolunteerService {
         return assignmentRepository.findByVolunteerIdOrderByAssignedAtDesc(user.getId());
     }
 
-    public VolunteerAssignment assignVolunteer(AssignVolunteerPayload payload) {
+    public VolunteerAssignment assignVolunteer(AssignVolunteerPayload payload, User actor) {
         DonationRequest req = requestRepository.findById(payload.requestId())
                 .orElseThrow(() -> new ResourceNotFoundException("Donation request not found"));
+        if (actor.getRole() != Role.ADMIN && !req.getNgoId().equals(actor.getId())) {
+            throw new ForbiddenException("Only the requesting NGO can assign a volunteer");
+        }
         if (req.getStatus() != RequestStatus.ACCEPTED) {
             throw new BadRequestException("Volunteer can only be assigned to an ACCEPTED request");
         }
 
         FoodDonation donation = donationRepository.findById(req.getDonationId())
                 .orElseThrow(() -> new ResourceNotFoundException("Donation not found"));
+        if (donation.getStatus() != DonationStatus.ACCEPTED) {
+            throw new BadRequestException("This donation is no longer awaiting assignment");
+        }
         User volunteer = userRepository.findById(payload.volunteerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Volunteer not found"));
         if (volunteer.getRole() != Role.VOLUNTEER || volunteer.getApprovalStatus() != ApprovalStatus.APPROVED) {
@@ -94,6 +100,9 @@ public class VolunteerService {
         donation.setUpdatedAt(Instant.now());
         donationRepository.save(donation);
 
+        req.setStatus(RequestStatus.ASSIGNED);
+        req.setUpdatedAt(Instant.now());
+        requestRepository.save(req);
         VolunteerAssignment saved = assignmentRepository.save(task);
         notificationService.publish(
                 "VOLUNTEER",
@@ -108,19 +117,36 @@ public class VolunteerService {
     }
 
     public VolunteerAssignment acceptTask(String taskId, User volunteer) {
-        VolunteerAssignment task = getOwnTask(taskId, volunteer);
+        VolunteerAssignment task = getOwnTask(taskId, volunteer, AssignmentStatus.ASSIGNED);
         task.setStatus(AssignmentStatus.ACCEPTED);
         return assignmentRepository.save(task);
     }
 
     public VolunteerAssignment rejectTask(String taskId, User volunteer) {
-        VolunteerAssignment task = getOwnTask(taskId, volunteer);
+        VolunteerAssignment task = getOwnTask(taskId, volunteer, AssignmentStatus.ASSIGNED);
+        donationRepository.findById(task.getDonationId()).ifPresent(d -> {
+            if (d.getStatus() == DonationStatus.ASSIGNED && task.getVolunteerId().equals(d.getAssignedVolunteerId())) {
+                d.setStatus(DonationStatus.ACCEPTED);
+                d.setAssignedVolunteerId(null);
+                d.setAssignedVolunteerName(null);
+                d.setUpdatedAt(Instant.now());
+                donationRepository.save(d);
+                requestRepository.findById(task.getRequestId()).ifPresent(req -> {
+                    req.setStatus(RequestStatus.ACCEPTED);
+                    req.setUpdatedAt(Instant.now());
+                    requestRepository.save(req);
+                });
+                notificationService.publish("NGO", task.getNgoId(), "PICKUP_DECLINED",
+                        "Pickup declined", "Choose another volunteer for " + task.getDonationTitle(),
+                        task.getDonationId(), "INFO");
+            }
+        });
         task.setStatus(AssignmentStatus.REJECTED);
         return assignmentRepository.save(task);
     }
 
     public VolunteerAssignment confirmPickup(String taskId, User volunteer) {
-        VolunteerAssignment task = getOwnTask(taskId, volunteer);
+        VolunteerAssignment task = getOwnTask(taskId, volunteer, AssignmentStatus.ACCEPTED);
         task.setStatus(AssignmentStatus.PICKED_UP);
         task.setPickedUpAt(Instant.now());
         VolunteerAssignment saved = assignmentRepository.save(task);
@@ -143,7 +169,7 @@ public class VolunteerService {
     }
 
     public VolunteerAssignment confirmDelivery(String taskId, User volunteer) {
-        VolunteerAssignment task = getOwnTask(taskId, volunteer);
+        VolunteerAssignment task = getOwnTask(taskId, volunteer, AssignmentStatus.PICKED_UP);
         task.setStatus(AssignmentStatus.COMPLETED);
         task.setCompletedAt(Instant.now());
         VolunteerAssignment saved = assignmentRepository.save(task);
@@ -173,11 +199,14 @@ public class VolunteerService {
         return saved;
     }
 
-    private VolunteerAssignment getOwnTask(String taskId, User user) {
+    private VolunteerAssignment getOwnTask(String taskId, User user, AssignmentStatus expected) {
         VolunteerAssignment task = assignmentRepository.findById(taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found: " + taskId));
         if (!task.getVolunteerId().equals(user.getId()) && user.getRole() != Role.ADMIN) {
             throw new ForbiddenException("You can only update your own assigned tasks");
+        }
+        if (task.getStatus() != expected) {
+            throw new BadRequestException("Task is already " + task.getStatus());
         }
         return task;
     }

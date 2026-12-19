@@ -2,12 +2,20 @@ import React, { useEffect, useRef } from "react";
 import L from "leaflet";
 import { MapPin, Navigation } from "lucide-react";
 
+function escapeText(value) {
+  const span = document.createElement("span");
+  span.textContent = value ?? "";
+  return span.innerHTML;
+}
+
+const emptyList = [];
+
 function createPinIcon(color, label) {
   return L.divIcon({
     className: "foodbridge-map-pin",
     html: `<div style="display:flex;align-items:center;gap:4px;transform:translate(-50%,-100%);">
       <div style="width:14px;height:14px;border-radius:9999px;background:${color};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div>
-      <span style="background:rgba(255,255,255,0.95);color:#1E293B;font-size:11px;font-weight:600;padding:1px 6px;border-radius:6px;border:1px solid #cbd5e1;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.12);">${label}</span>
+      <span style="background:rgba(255,255,255,0.95);color:#1E293B;font-size:11px;font-weight:600;padding:1px 6px;border-radius:6px;border:1px solid #cbd5e1;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.12);">${escapeText(label)}</span>
     </div>`,
     iconSize: [14, 14],
     iconAnchor: [7, 7],
@@ -29,10 +37,10 @@ export function haversineKm(lat1, lng1, lat2, lng2) {
 }
 
 export default function RescueMap({
-  donations = [],
-  ngos = [],
-  volunteers = [],
-  routes = [],
+  donations = emptyList,
+  ngos = emptyList,
+  volunteers = emptyList,
+  routes = emptyList,
   heightClass = "h-[420px]",
   onSelectDonation,
 }) {
@@ -87,11 +95,11 @@ export default function RescueMap({
 
       marker.bindPopup(
         `<div style="font-size:12px;line-height:1.45;">
-          <strong>${d.foodTitle || d.title}</strong><br/>
-          Category: ${d.foodCategory || d.category}<br/>
-          Quantity: ${d.quantity} ${d.unit || "kg"}<br/>
-          Status: ${d.status}<br/>
-          Address: ${d.pickupAddress}
+          <strong>${escapeText(d.foodTitle || d.title)}</strong><br/>
+          Category: ${escapeText(d.foodCategory || d.category)}<br/>
+          Quantity: ${escapeText(d.quantity)} ${escapeText(d.unit || "kg")}<br/>
+          Status: ${escapeText(d.status)}<br/>
+          Address: ${escapeText(d.pickupAddress)}
         </div>`
       );
       marker.on("click", () => onSelectDonation?.(d));
@@ -105,8 +113,8 @@ export default function RescueMap({
       }).addTo(group);
       marker.bindPopup(
         `<div style="font-size:12px;">
-          <strong>NGO: ${n.organizationName || n.name}</strong><br/>
-          ${n.address || ""}
+          <strong>NGO: ${escapeText(n.organizationName || n.name)}</strong><br/>
+          ${escapeText(n.address || "")}
         </div>`
       );
       bounds.push([n.latitude, n.longitude]);
@@ -119,8 +127,8 @@ export default function RescueMap({
       }).addTo(group);
       marker.bindPopup(
         `<div style="font-size:12px;">
-          <strong>Volunteer: ${v.name}</strong><br/>
-          Vehicle: ${v.vehicleType || "VAN"}
+          <strong>Volunteer: ${escapeText(v.name)}</strong><br/>
+          Vehicle: ${escapeText(v.vehicleType || "VAN")}
         </div>`
       );
       bounds.push([v.latitude, v.longitude]);
@@ -153,7 +161,7 @@ export default function RescueMap({
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2 font-semibold text-[#1E293B]">
           <Navigation className="w-4 h-4 text-[#166534]" />
-          <span>OpenStreetMap Food Rescue Map</span>
+          <span>Map key</span>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
           <span className="inline-flex items-center gap-1">

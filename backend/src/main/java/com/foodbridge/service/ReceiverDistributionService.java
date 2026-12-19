@@ -10,6 +10,8 @@ import com.foodbridge.repository.DistributionRecordRepository;
 import com.foodbridge.repository.ReceiverRequestRepository;
 import org.springframework.stereotype.Service;
 
+import com.foodbridge.exception.BadRequestException;
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -26,10 +28,16 @@ public class ReceiverDistributionService {
     }
 
     public List<DistributionRecord> listDistributions() {
-        return distributionRepository.findAllByOrderByScheduleDateTimeAsc();
+        Instant now = Instant.now();
+        return distributionRepository.findAllByOrderByScheduleDateTimeAsc().stream()
+                .filter(d -> d.getScheduleDateTime() != null && d.getScheduleDateTime().isAfter(now))
+                .toList();
     }
 
     public DistributionRecord createDistribution(CreateDistributionPayload payload, User ngo) {
+        if (!payload.scheduleDateTime().isAfter(Instant.now())) {
+            throw new BadRequestException("Choose a future distribution time");
+        }
         DistributionRecord record = new DistributionRecord();
         record.setNgoId(ngo.getId());
         record.setNgoName(ngo.getOrganizationName() != null && !ngo.getOrganizationName().isBlank()
@@ -47,6 +55,12 @@ public class ReceiverDistributionService {
         DistributionRecord dist = distributionRepository.findById(payload.distributionId())
                 .orElseThrow(() -> new ResourceNotFoundException("Distribution schedule not found"));
 
+        if (!dist.getScheduleDateTime().isAfter(Instant.now())) {
+            throw new BadRequestException("This distribution has already started");
+        }
+        if (payload.portionsRequested() > dist.getPortionsAvailable()) {
+            throw new BadRequestException("Requested portions exceed the available quantity");
+        }
         ReceiverRequest req = new ReceiverRequest();
         // Store only receiver's ObjectId reference; never expose receiver PII publicly.
         req.setReceiverId(receiver.getId());

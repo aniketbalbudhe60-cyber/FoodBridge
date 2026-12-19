@@ -58,7 +58,7 @@ public class AnalyticsService {
         Map<String, double[]> grouped = new TreeMap<>();
         for (FoodDonation d : donationRepository.findAll()) {
             if (!isCountedAsRescued(d) || d.getCreatedAt() == null) continue;
-            String key = MONTH_FMT.format(d.getCreatedAt());
+            String key = MONTH_FMT.format(d.getCompletedAt() != null ? d.getCompletedAt() : d.getCreatedAt());
             double kg = d.getEstimatedKg() > 0 ? d.getEstimatedKg() : d.getQuantity();
             grouped.computeIfAbsent(key, k -> new double[2]);
             grouped.get(key)[0] += kg;
@@ -78,6 +78,7 @@ public class AnalyticsService {
         Map<String, Long> locationBreakdown = new LinkedHashMap<>();
 
         for (FoodDonation d : donationRepository.findAll()) {
+            if (!isCountedAsRescued(d)) continue;
             double kg = d.getEstimatedKg() > 0 ? d.getEstimatedKg() : d.getQuantity();
             String cat = d.getFoodCategory() != null ? d.getFoodCategory().name() : "OTHER";
             categoryBreakdown.merge(cat, kg, Double::sum);
@@ -95,11 +96,7 @@ public class AnalyticsService {
     }
 
     private boolean isCountedAsRescued(FoodDonation d) {
-        return d.getStatus() == DonationStatus.ACCEPTED
-                || d.getStatus() == DonationStatus.ASSIGNED
-                || d.getStatus() == DonationStatus.PICKED_UP
-                || d.getStatus() == DonationStatus.DELIVERED
-                || d.getStatus() == DonationStatus.COMPLETED;
+        return d.getStatus() == DonationStatus.DELIVERED || d.getStatus() == DonationStatus.COMPLETED;
     }
 
     private String extractArea(String address) {

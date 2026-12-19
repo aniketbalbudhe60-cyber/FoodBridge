@@ -43,6 +43,7 @@ export default function ReceiverDashboard() {
       });
       addToast("Your food distribution request has been recorded privately.", "success");
       setSelectedDist(null);
+      setPortions(1);
       setNotes("");
       await loadData();
     } catch (err) {
@@ -154,7 +155,7 @@ export default function ReceiverDashboard() {
               <input
                 type="number"
                 min="1"
-                max="10"
+                max={Math.min(10, selectedDist.portionsAvailable)}
                 required
                 value={portions}
                 onChange={(e) => setPortions(e.target.value)}

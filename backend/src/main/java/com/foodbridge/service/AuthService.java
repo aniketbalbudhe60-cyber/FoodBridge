@@ -59,7 +59,6 @@ public class AuthService {
             throw new ConflictException("An account with this email already exists");
         }
 
-        String otp = generateOtp();
         User user = new User();
         user.setName(request.name().trim());
         user.setEmail(email);
@@ -86,21 +85,37 @@ public class AuthService {
         boolean needsAdminApproval = request.role() == Role.NGO || request.role() == Role.VOLUNTEER;
         user.setApprovalStatus(needsAdminApproval ? ApprovalStatus.PENDING : ApprovalStatus.APPROVED);
         user.setEmailVerified(false);
-        user.setVerificationOtp(otp);
-        user.setOtpExpiresAt(Instant.now().plus(15, ChronoUnit.MINUTES));
-
-        userRepository.save(user);
-
-        emailService.sendEmail(
-                email,
-                "FoodBridge Email Verification OTP",
-                "Welcome to FoodBridge! Your 6-digit verification OTP is: " + otp + " (valid for 15 minutes)."
-        );
+        String otp = issueVerificationCode(user);
 
         String msg = needsAdminApproval
                 ? "Registration successful! Verify your email OTP, then await Admin approval for your " + request.role() + " account."
                 : "Registration successful! Verify your email using the 6-digit OTP sent to your email.";
-        return new MessageResponse(msg, emailService.isSmtpConfigured() ? null : otp);
+        return new MessageResponse(msg, emailService.isPreview() ? otp : null);
+    }
+
+    private String issueVerificationCode(User user) {
+        String otp = generateOtp();
+        emailService.sendOtp(user.getEmail(), "FoodBridge email verification",
+                "Your FoodBridge verification code is " + otp + ". It expires in 15 minutes.");
+        user.setVerificationOtp(otp);
+        user.setOtpExpiresAt(Instant.now().plus(15, ChronoUnit.MINUTES));
+        userRepository.save(user);
+        return otp;
+    }
+
+    public MessageResponse resendVerification(String email) {
+        User user = userRepository.findByEmail(email.trim().toLowerCase()).orElse(null);
+        String message = "If this account needs verification, check your inbox for a new code.";
+        if (user == null || user.isEmailVerified()) return new MessageResponse(message, null);
+        checkCooldown(user.getOtpExpiresAt());
+        String otp = issueVerificationCode(user);
+        return new MessageResponse(message, emailService.isPreview() ? otp : null);
+    }
+
+    private void checkCooldown(Instant expiresAt) {
+        if (expiresAt != null && expiresAt.isAfter(Instant.now().plusSeconds(14 * 60))) {
+            throw new BadRequestException("Wait one minute before requesting another code.");
+        }
     }
 
     public MessageResponse verifyEmail(VerifyEmailRequest request) {
@@ -155,19 +170,16 @@ public class AuthService {
         if (user == null) {
             return new MessageResponse("If an account exists for that email, a reset OTP has been sent.", null);
         }
+        checkCooldown(user.getResetOtpExpiresAt());
         String otp = generateOtp();
+        emailService.sendOtp(email, "FoodBridge password reset",
+                "Your FoodBridge password reset code is " + otp + ". It expires in 15 minutes.");
         user.setResetOtp(otp);
-        user.setOtpExpiresAt(Instant.now().plus(15, ChronoUnit.MINUTES));
+        user.setResetOtpExpiresAt(Instant.now().plus(15, ChronoUnit.MINUTES));
         userRepository.save(user);
-
-        emailService.sendEmail(
-                email,
-                "FoodBridge Password Reset OTP",
-                "Your FoodBridge password reset OTP is: " + otp + " (valid for 15 minutes)."
-        );
         return new MessageResponse(
                 "Password reset OTP sent.",
-                emailService.isSmtpConfigured() ? null : otp
+                emailService.isPreview() ? otp : null
         );
     }
 
@@ -176,12 +188,12 @@ public class AuthService {
         if (user.getResetOtp() == null || !user.getResetOtp().equals(request.otp().trim())) {
             throw new BadRequestException("Invalid password reset OTP");
         }
-        if (user.getOtpExpiresAt() == null || user.getOtpExpiresAt().isBefore(Instant.now())) {
+        if (user.getResetOtpExpiresAt() == null || user.getResetOtpExpiresAt().isBefore(Instant.now())) {
             throw new BadRequestException("Reset OTP has expired");
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setResetOtp(null);
-        user.setOtpExpiresAt(null);
+        user.setResetOtpExpiresAt(null);
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
         return new MessageResponse("Password has been reset successfully.", null);

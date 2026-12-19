@@ -42,8 +42,8 @@ public class VolunteerController {
     @PostMapping("/assign")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('NGO', 'ADMIN')")
-    public VolunteerAssignment assign(@Valid @RequestBody AssignVolunteerPayload payload) {
-        return volunteerService.assignVolunteer(payload);
+    public VolunteerAssignment assign(@Valid @RequestBody AssignVolunteerPayload payload, Authentication authentication) {
+        return volunteerService.assignVolunteer(payload, authService.getByEmail(authentication.getName()));
     }
 
     @PutMapping("/tasks/{id}/accept")

@@ -16,8 +16,7 @@ import com.foodbridge.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +25,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Component
+@ConditionalOnProperty(name = "foodbridge.seed-demo", havingValue = "true")
 public class DataSeeder implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
@@ -33,41 +33,21 @@ public class DataSeeder implements CommandLineRunner {
     private final UserRepository userRepository;
     private final FoodDonationRepository donationRepository;
     private final DistributionRecordRepository distributionRepository;
-    private final MongoTemplate mongoTemplate;
     private final PasswordEncoder passwordEncoder;
 
     public DataSeeder(
             UserRepository userRepository,
             FoodDonationRepository donationRepository,
             DistributionRecordRepository distributionRepository,
-            MongoTemplate mongoTemplate,
             PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.donationRepository = donationRepository;
         this.distributionRepository = distributionRepository;
-        this.mongoTemplate = mongoTemplate;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     public void run(String... args) {
-        try {
-            seedDemoUsersAndData();
-        } catch (IllegalArgumentException ex) {
-            log.warn("Detected legacy prototype schema ({}); resetting demo collections and reseeding.", ex.getMessage());
-            try {
-                mongoTemplate.remove(new Query(), "users");
-                mongoTemplate.remove(new Query(), "donations");
-                seedDemoUsersAndData();
-            } catch (Exception retryEx) {
-                log.warn("Reseeding failed ({}).", retryEx.getMessage());
-            }
-        } catch (Exception ex) {
-            log.warn("Skipping MongoDB seeding ({}). Ensure MongoDB is reachable.", ex.getMessage());
-        }
-    }
-
-    private void seedDemoUsersAndData() {
         User donor = ensureDemoUser(
                 "GreenLeaf Catering", "donor@foodbridge.org", Role.DONOR,
                 "GreenLeaf Kitchen & Events", "14 MG Road, Bengaluru", 12.9756, 77.6066,
@@ -198,14 +178,16 @@ public class DataSeeder implements CommandLineRunner {
             distributionRepository.save(dist);
         }
 
-        log.info("FoodBridge demo accounts (password: FoodBridge@123) and sample data ready.");
+        log.info("FoodBridge demo accounts and sample data ready.");
     }
 
     private User ensureDemoUser(
             String name, String email, Role role, String org, String address,
             double lat, double lng, double capacityKg, List<FoodCategory> categories,
             String vehicleType, String phone) {
-        User u = userRepository.findByEmail(email).orElseGet(User::new);
+        User existing = userRepository.findByEmail(email).orElse(null);
+        if (existing != null) return existing;
+        User u = new User();
         u.setName(name);
         u.setEmail(email);
         if (u.getPasswordHash() == null || u.getPasswordHash().isBlank()) {
